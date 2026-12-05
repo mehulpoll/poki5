@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>poki device</title>
+<style>
+/* VOICE: a tiny living object, quiet until touched.
+   IDEA: the phone becomes the poki itself; two phones paired by a code talk to each other.
+   PICTURE: one large poki showing the partner's character, their mood as glow, ripples on signals.
+   COLOUR and TYPE: near-black velvet ground, character body colours, LED mood colours; system sans.
+   LAYOUT: device centred, caption near the bottom, setup and status as dark overlays. */
+:root{--c:#7be0c8;--bg:#0b0709}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:system-ui,-apple-system,Roboto,sans-serif;color:#fff}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#glow{position:absolute;width:min(110vw,80vh);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--c) 0%,transparent 62%);opacity:.32;transition:background .8s,opacity .8s}
+.asleep #glow{opacity:.07}.pasleep #glow{opacity:.14}
+#dev{position:relative;width:min(80vw,52vh);aspect-ratio:200/250;transition:filter .8s}
+.asleep #dev{filter:brightness(.45) saturate(.6)}.offline #dev{filter:saturate(.35) brightness(.8)}
+#dev svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6))}
+.body{transform-origin:100px 6px;animation:breathe 4.5s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.012) translateY(-1px)}}
+#dev.wobble .body{animation:wobble .5s ease-in-out 3}
+@keyframes wobble{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg)}60%{transform:rotate(11deg)}}
+#dev.bounce .body{animation:bounce .45s cubic-bezier(.3,1.6,.5,1) 2}
+@keyframes bounce{40%{transform:translateY(-14px) scale(1.03,.97)}}
+#dev.droop .body{animation:droop 2.6s ease-in-out}
+@keyframes droop{30%{transform:rotate(-4deg) translateY(6px)}70%{transform:rotate(3deg) translateY(4px)}}
+#dev.squish .body{animation:none;transform:scale(1.05,.93) translateY(10px);transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+#dev.hugged .body{animation:hug 1.2s ease-in-out 2}
+@keyframes hug{40%{transform:scale(1.06,.92) translateY(10px)}}
+#dev.send .emit{animation:emit .9s ease-out 2}
+@keyframes emit{0%{filter:none}40%{filter:drop-shadow(0 0 10px #fff) brightness(1.6)}100%{filter:none}}
+.blink{animation:blink 4.6s infinite;transform-origin:100px 122px}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+.look{transition:transform .5s ease}
+.tear{animation:tear 1.6s ease-in infinite}@keyframes tear{0%{transform:translateY(0);opacity:1}100%{transform:translateY(26px);opacity:0}}
+.zz{animation:zz 2.4s ease-in-out infinite}@keyframes zz{50%{transform:translate(4px,-6px)}}
+.ring{position:absolute;left:50%;top:50%;width:min(80vw,52vh);aspect-ratio:1;border-radius:50%;border:3px solid var(--rc,#fff);transform:translate(-50%,-50%) scale(.5);opacity:0;pointer-events:none;animation:ring 1.3s ease-out forwards}
+@keyframes ring{0%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.9)}}
+.mark{position:absolute;left:50%;top:38%;font-size:28px;font-weight:700;pointer-events:none;animation:up 1.8s ease-out forwards;text-shadow:0 0 12px currentColor}
+@keyframes up{0%{opacity:0;transform:translate(-50%,0) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),-160px) scale(1.1)}}
+#cap{position:fixed;left:0;right:0;bottom:max(48px,env(safe-area-inset-bottom));text-align:center;font-size:16px;font-weight:600;opacity:0;transition:opacity .4s;pointer-events:none;padding:0 24px}
+#cap small{display:block;font-size:13px;font-weight:500;opacity:.6;margin-top:4px}
+#cap.on{opacity:1}
+#holdbar{position:fixed;left:50%;bottom:28px;width:120px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);transform:translateX(-50%);overflow:hidden;opacity:0;transition:opacity .2s}
+#holdbar i{display:block;height:100%;width:0;background:var(--c)}#holdbar.on{opacity:1}#holdbar.on i{width:100%;transition:width 1.2s linear}
+#net{position:fixed;top:max(20px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font-size:13px;opacity:.55}
+#net i{width:8px;height:8px;border-radius:50%;background:#777}
+#net.ok i{background:#2fbf71}#net.wait i{background:#f0b429}
+</style>
+<div id="stage"><div id="glow"></div><div id="dev"></div></div>
+<div id="net"><i></i><span>offline</span></div>
+<div id="cap" aria-live="polite"></div>
+<div id="holdbar"><i></i></div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:10;background:rgba(8,5,7,.95);display:flex;flex-direction:column;justify-content:center;padding:32px max(28px,8vw);transition:opacity .35s}
+.ov.off{opacity:0;pointer-events:none}
+.ov h1{font-size:28px;font-weight:800;margin-bottom:8px}
+.ov p{opacity:.68;font-size:15px;line-height:1.45;margin-bottom:24px}
+.ov ul{list-style:none;display:grid;gap:12px}
+.ov li{display:flex;justify-content:space-between;gap:16px;font-size:16px;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:10px}
+.ov li span{opacity:.7;text-align:right}
+.big{display:block;width:100%;min-height:56px;border-radius:28px;background:#fff;color:#14090d;font-weight:700;font-size:16px;margin-top:12px}
+.ghost{display:block;width:100%;min-height:52px;border-radius:26px;border:1px solid rgba(255,255,255,.22);font-weight:600;margin-top:12px}
+.code{font-size:44px;font-weight:800;letter-spacing:.12em;text-align:center;margin:8px 0 8px;font-variant-numeric:tabular-nums}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.pad button{min-height:64px;border-radius:20px;background:rgba(255,255,255,.07);font-size:24px;font-weight:600}
+.pad button:active{background:rgba(255,255,255,.18)}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.who button{min-height:120px;border-radius:24px;background:rgba(255,255,255,.07);display:grid;place-items:center;gap:6px;font-weight:700;font-size:18px}
+.who button small{font-weight:500;font-size:13px;opacity:.6}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;margin:16px auto;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<div class="ov off" id="setup"></div>
+<div class="ov off" id="sheet"></div>
+
+<script>
+/*MQTT-START*/
+// Minimal MQTT 3.1.1 over WebSocket (QoS 0): connect, subscribe, publish, ping.
+function makeMQ(urls,cid,topic,onMsg,onState){
+ const enc=new TextEncoder(),dec=new TextDecoder();
+ const str=s=>{const b=enc.encode(s);return [b.length>>8,b.length&255,...b]};
+ const rem=n=>{const o=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;o.push(d)}while(n>0);return o};
+ const pkt=(t,body)=>new Uint8Array([t,...rem(body.length),...body]);
+ let ws=null,buf=new Uint8Array(0),ui=0,ping=null,retry=null,closed=false,up=false;
+ function handle(b0,body){
+  const t=b0>>4;
+  if(t===2){if(body[1]===0){ws.send(pkt(0x82,[0,1,...str(topic),0]));}}
+  else if(t===9){up=true;onState('up')}
+  else if(t===3){const q=(b0>>1)&3,tl=(body[0]<<8)|body[1];const tp=dec.decode(body.subarray(2,2+tl));const off=2+tl+(q?2:0);onMsg(tp,dec.decode(body.subarray(off)))}
+ }
+ function feed(chunk){
+  const nb=new Uint8Array(buf.length+chunk.length);nb.set(buf);nb.set(chunk,buf.length);buf=nb;
+  for(;;){if(buf.length<2)return;let i=1,m=1,v=0,b;do{if(i>=buf.length)return;b=buf[i++];v+=(b&127)*m;m*=128}while(b&128);
+   const end=i+v;if(buf.length<end)return;handle(buf[0],buf.subarray(i,end));buf=buf.slice(end);}
+ }
+ function open(){
+  if(closed)return;onState('connecting');buf=new Uint8Array(0);up=false;
+  try{ws=new WebSocket(urls[ui%urls.length],['mqtt'])}catch(e){return later()}
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>{ws.send(pkt(0x10,[...str('MQTT'),4,0x02,0,30,...str(cid)]));clearInterval(ping);ping=setInterval(()=>{try{ws.send(new Uint8Array([0xC0,0]))}catch(e){}},20000)};
+  ws.onmessage=e=>feed(new Uint8Array(e.data));
+  ws.onclose=()=>{clearInterval(ping);up=false;onState('down');later()};
+  ws.onerror=()=>{try{ws.close()}catch(e){}};
+ }
+ function later(){if(closed)return;clearTimeout(retry);ui++;retry=setTimeout(open,2500)}
+ open();
+ return{
+  publish(msg){if(!ws||ws.readyState!==1||!up)return false;ws.send(pkt(0x30,[...str(topic),...enc.encode(msg)]));return true},
+  close(){closed=true;clearTimeout(retry);clearInterval(ping);try{ws.close()}catch(e){}},
+  get up(){return up},
+  _feed:feed
+ };
+}
+/*MQTT-END*/
+</script>
+<script>
+{
+const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081'];
+const CHAR={
+ kabir:{name:'Kabir',kind:'antenna',b1:'#ff9a4d',b2:'#e86f22'},
+ riya:{name:'Riya',kind:'bear',b1:'#86dcc8',b2:'#52b7a0'}
+};
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+let me=store.get('poki-me'),code=store.get('poki-code');
+const other=()=>me==='riya'?'kabir':'riya';
+const partnerName=()=>CHAR[other()].name;
+const cid='poki-'+Math.random().toString(36).slice(2,10);
+const MOODS=[['Calm','#7be0c8','calm'],['Happy','#ffd166','happy'],['Excited','#ff8fc8','excited'],['Loving','#ff7aa8','loving'],['Sleepy','#c3b1ff','sleepy']];
+let myMood=0,pMood=0,pAsleep=false,pOnline=false,pSeen=0,asleep=false,busy=0,queue=[],paired=store.get('poki-paired')==='1';
+const SIGC={love:'#ff7aa8',miss:'#9fb4ff',nudge:'#ffd166',hug:'#ffb38a'};
+
+const FACE={
+ calm:c=>`<g class="look"><g class="blink"><rect x="68" y="118" width="20" height="8" rx="4" fill="${c}"/><rect x="112" y="118" width="20" height="8" rx="4" fill="${c}"/></g></g>`,
+ happy:c=>`<g class="look"><g class="blink" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"><path d="M68 126q10-16 20 0"/><path d="M112 126q10-16 20 0"/></g></g>`,
+ excited:c=>[78,122].map(x=>`<path fill="${c}" d="M${x} 106l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1z"/>`).join(''),
+ loving:c=>`<g class="look"><g class="blink">`+[78,122].map(x=>`<path fill="${c}" d="M${x} 130c-9-6-12-10-12-14a6 6 0 0 1 12-3 6 6 0 0 1 12 3c0 4-3 8-12 14z"/>`).join('')+`</g></g>`,
+ sleepy:c=>`<g stroke="${c}" stroke-width="6" stroke-linecap="round"><path d="M68 124h20"/><path d="M112 124h20"/></g>`,
+ love:c=>[78,122].map(x=>`<path fill="${c}" d="M${x} 136c-15-10-19-16-19-22a8.5 8.5 0 0 1 19-4 8.5 8.5 0 0 1 19 4c0 6-4 12-19 22z"/>`).join(''),
+ miss:c=>`<g fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"><path d="M68 114q10 14 20 0"/><path d="M112 114q10 14 20 0"/></g><circle class="tear" cx="130" cy="132" r="4.5" fill="#bfe4ff"/>`,
+ nudge:c=>`<g fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M70 110l14 12-14 12"/><path d="M130 110l-14 12 14 12"/></g>`,
+ hug:c=>`<g fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"><path d="M68 122q10-14 20 0"/><path d="M112 122q10-14 20 0"/></g><ellipse cx="64" cy="140" rx="9" ry="4.5" fill="#ff8fb0"/><ellipse cx="136" cy="140" rx="9" ry="4.5" fill="#ff8fb0"/>`,
+ sleep:c=>`<g stroke="${c}" stroke-width="5" stroke-linecap="round" opacity=".75"><path d="M68 126h20"/><path d="M112 126h20"/></g><g class="zz" fill="${c}" font-family="system-ui" font-weight="800"><text x="132" y="104" font-size="14">z</text><text x="142" y="94" font-size="10">z</text></g>`,
+ wake:c=>`<circle cx="78" cy="122" r="11" fill="${c}"/><circle cx="122" cy="122" r="11" fill="${c}"/>`,
+ dots:c=>`<g fill="${c}" opacity=".7"><circle cx="80" cy="124" r="5"/><circle cx="100" cy="124" r="5"/><circle cx="120" cy="124" r="5"/></g>`
+};
+function deviceSVG(){
+ const ch=CHAR[me?other():'kabir'],b1=ch.b1,b2=ch.b2;
+ const top=ch.kind==='bear'
+  ?`<circle cx="52" cy="72" r="20" fill="${b2}"/><circle cx="148" cy="72" r="20" fill="${b2}"/><circle class="emit" cx="52" cy="72" r="9" fill="#ffb3c6"/><circle class="emit" cx="148" cy="72" r="9" fill="#ffb3c6"/>`
+  :`<path d="M78 66 66 34M122 66l12-32" stroke="${b2}" stroke-width="6" stroke-linecap="round"/><circle class="emit" cx="66" cy="32" r="10" fill="#ffd166"/><circle class="emit" cx="134" cy="32" r="10" fill="#ffd166"/>`;
+ return `<svg viewBox="0 0 200 250" aria-label="poki"><g class="body">
+  <g id="ring"><path d="M100 -18v24" stroke="#cfc6bf" stroke-width="4"/><circle cx="100" cy="-24" r="12" fill="none" stroke="#e9e1da" stroke-width="5"/><circle cx="100" cy="-24" r="26" fill="transparent"/></g>
+  ${top}
+  <rect x="26" y="52" width="148" height="186" rx="66" fill="${b1}"/>
+  <path d="M40 120a60 60 0 0 1 60-58" stroke="#fff" stroke-opacity=".45" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <path d="M168 150a66 66 0 0 1-40 82" stroke="#000" stroke-opacity=".12" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <rect x="46" y="82" width="108" height="86" rx="34" fill="#140e18"/>
+  <rect x="46" y="82" width="108" height="86" rx="34" fill="none" stroke="var(--c)" stroke-opacity=".6" stroke-width="3"/>
+  <g id="face"></g>
+  <circle cx="72" cy="196" r="10" fill="${b2}"/><circle cx="100" cy="200" r="10" fill="${b2}"/><circle cx="128" cy="196" r="10" fill="${b2}"/>
+ </g></svg>`;
+}
+const dev=document.getElementById('dev'),root=document.documentElement,bodyEl=document.body;
+let faceEl;
+function mount(){dev.innerHTML=deviceSVG();faceEl=document.getElementById('face');idle();
+ document.getElementById('ring').addEventListener('pointerup',ev=>{ev.stopPropagation();ringTap=true;openSheet()});}
+let ringTap=false;
+function setGlow(c){root.style.setProperty('--c',c)}
+function idle(){
+ bodyEl.classList.toggle('asleep',asleep);bodyEl.classList.toggle('pasleep',pAsleep&&!asleep);bodyEl.classList.toggle('offline',paired&&!pOnline&&!asleep);
+ if(busy||!faceEl)return;
+ if(asleep){setGlow('#c3b1ff');faceEl.innerHTML=FACE.sleep('#c3b1ff');return}
+ if(!paired||!pOnline){setGlow('#8a8a8a');faceEl.innerHTML=FACE.dots('#cfcfcf');return}
+ if(pAsleep){setGlow('#c3b1ff');faceEl.innerHTML=FACE.sleep('#c3b1ff');return}
+ const m=MOODS[pMood];setGlow(m[1]);faceEl.innerHTML=FACE[m[2]](m[1]);
+}
+function showFace(name,color,ms){busy++;setGlow(color);faceEl.innerHTML=FACE[name](color);setTimeout(()=>{busy--;idle()},ms)}
+function anim(cls){dev.classList.remove('wobble','bounce','droop','hugged','send');void dev.offsetWidth;dev.classList.add(cls)}
+function ring(color){const r=document.createElement('div');r.className='ring';r.style.setProperty('--rc',color);document.getElementById('stage').append(r);setTimeout(()=>r.remove(),1400)}
+function marks(sym,color,n){for(let i=0;i<n;i++)setTimeout(()=>{const m=document.createElement('div');m.className='mark';m.textContent=sym;m.style.color=color;m.style.setProperty('--dx',(Math.random()*120-60)+'px');document.body.append(m);setTimeout(()=>m.remove(),1900)},i*180)}
+const cap=document.getElementById('cap');let capT;
+function caption(a,b){cap.textContent=a;if(b){const s=document.createElement('small');s.textContent=b;cap.append(s)}cap.classList.add('on');clearTimeout(capT);capT=setTimeout(()=>cap.classList.remove('on'),2800)}
+
+// haptics + sound
+const WEB={tap:[12],loveSend:[30,80,30],loveRecv:[40,90,60,400,40,90,60],missSend:[400],missRecv:[150,80,500,80,150],nudgeSend:[60,50,60],nudgeRecv:[70,40,70,40,70,40,140],hugSend:[200,100,400],hugRecv:[300,120,600],mood:[15],sleep:[80],wake:[40,60,40],cancel:[20,40,20],paired:[40,60,40,60,200]};
+function haptic(n){try{if(window.Android&&Android.haptic)Android.haptic(n);else if(navigator.vibrate)navigator.vibrate(WEB[n]||[20])}catch(e){}}
+function hapticLevel(l){try{if(window.Android&&Android.hapticLevel)Android.hapticLevel(l);else if(navigator.vibrate)navigator.vibrate(18+l*6)}catch(e){}}
+let ac;function tone(fs,vol=.06){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();fs.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.11;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.55);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.6)})}catch(e){}}
+
+// ---------- network ----------
+let mq=null;const net=document.getElementById('net'),netT=net.querySelector('span');
+function netState(){
+ const s=!mq?'off':!mq.up?'connecting':pOnline?'ok':'wait';
+ net.className=s==='ok'?'ok':s==='wait'?'wait':'';
+ netT.textContent=s==='ok'?`${partnerName()}'s poki is with you`:s==='wait'?`waiting for ${partnerName()}'s poki`:s==='connecting'?'connecting…':'offline';
+}
+function startNet(){
+ if(mq)mq.close();if(!code||!me)return;
+ mq=makeMQ(BROKERS,cid,`poki/v1/${code}`,onMsg,st=>{if(st==='up')hello();netState()});
+}
+function pub(o){if(!mq)return false;o.cid=cid;o.from=me;return mq.publish(JSON.stringify(o))}
+function hello(ack){pub({type:ack?'ack':'hello',mood:myMood,asleep})}
+setInterval(()=>{if(mq&&mq.up)hello()},8000);
+setInterval(()=>{if(pOnline&&Date.now()-pSeen>22000){pOnline=false;idle();netState();caption(`${partnerName()}'s poki went quiet`,'it may be offline')}},4000);
+function onMsg(topic,raw){
+ let m;try{m=JSON.parse(raw)}catch(e){return}
+ if(!m||m.cid===cid)return;
+ if(m.from===me){caption('Both pokis are set as '+CHAR[me].name,'Tap the keyring on one and unpair');return}
+ pSeen=Date.now();
+ if(typeof m.mood==='number')pMood=Math.max(0,Math.min(MOODS.length-1,m.mood));
+ if(typeof m.asleep==='boolean'&&m.asleep!==pAsleep){pAsleep=m.asleep;if(!asleep&&pOnline)caption(pAsleep?`${partnerName()} fell asleep`:`${partnerName()} woke up`,pAsleep?'your signals will wait for them':'')}
+ if(!pOnline){pOnline=true;if(m.type==='hello')hello(true);
+  if(!paired){paired=true;store.set('poki-paired','1');closeSetup();celebrate()}
+  else if(!asleep){showFace('wake',MOODS[pMood][1],1000);haptic('wake');caption(`${partnerName()}'s poki is here`)}}
+ if(['love','miss','nudge','hug'].includes(m.type))receive(m.type);
+ if(m.type==='mood'&&!asleep&&!busy){ring(MOODS[pMood][1]);haptic('mood');caption(`${partnerName()} feels ${MOODS[pMood][0].toLowerCase()}`)}
+ idle();netState();
+}
+function celebrate(){mount();anim('bounce');ring('#ff7aa8');marks('♥','#ff7aa8',5);showFace('love','#ff7aa8',2200);haptic('paired');tone([523,659,784,1047],.07);caption(`Paired with ${partnerName()}`,'tap = love you · swipe down for gestures')}
+
+// ---------- signals ----------
+const LABEL={love:'love you',miss:'miss you',nudge:'nudge',hug:'hug'};
+const SEND={
+ love:()=>{anim('send');showFace('love',SIGC.love,1400);marks('♥',SIGC.love,2);haptic('loveSend');tone([880,1175])},
+ miss:()=>{anim('send');showFace('miss',SIGC.miss,1800);haptic('missSend');tone([660,550])},
+ nudge:()=>{anim('wobble');showFace('nudge',SIGC.nudge,1500);haptic('nudgeSend');tone([520,780],.05)},
+ hug:()=>{anim('send');showFace('hug',SIGC.hug,1800);marks('♥',SIGC.hug,3);haptic('hugSend');tone([523,659,784])}
+};
+const RECV={
+ love:()=>{anim('bounce');ring(SIGC.love);showFace('love',SIGC.love,2600);marks('♥',SIGC.love,4);haptic('loveRecv');tone([988,1319,1568],.07)},
+ miss:()=>{anim('droop');ring(SIGC.miss);showFace('miss',SIGC.miss,3000);haptic('missRecv');tone([587,494,440],.06)},
+ nudge:()=>{anim('wobble');ring(SIGC.nudge);showFace('nudge',SIGC.nudge,2200);haptic('nudgeRecv');tone([700,500,700],.05)},
+ hug:()=>{anim('hugged');ring(SIGC.hug);showFace('hug',SIGC.hug,3200);marks('♥',SIGC.hug,6);haptic('hugRecv');tone([523,659,784,1047],.07)}
+};
+function send(type){
+ if(asleep){caption('Sleeping','Turn me face up to wake');haptic('cancel');return}
+ if(!paired){openSetup();return}
+ const ok=pub({type,mood:myMood,asleep});SEND[type]();
+ if(!ok)caption('Not connected yet','check the internet and try again');
+ else if(!pOnline)caption(`Sent, but ${partnerName()}'s poki is offline`,'they will miss this one');
+ else if(pAsleep)caption(`Sent to ${partnerName()}`,`${LABEL[type]} · waiting until they wake`);
+ else caption(`Sent to ${partnerName()}`,LABEL[type]);
+}
+function receive(type){
+ if(asleep){queue.push(type);return}
+ RECV[type]();caption(partnerName(),type==='miss'?'misses you':LABEL[type]);
+}
+
+// ---------- gestures ----------
+let down=null,tapTimer=null,taps=0,holdT=null,holding=false,holdStart=0,holdTick=null;
+const hb=document.getElementById('holdbar'),setupEl=document.getElementById('setup'),sheetEl=document.getElementById('sheet');
+const overlayOpen=()=>!setupEl.classList.contains('off')||!sheetEl.classList.contains('off');
+function startHold(){holding=true;holdStart=Date.now();dev.classList.add('squish');busy++;setGlow(SIGC.hug);faceEl.innerHTML=FACE.hug(SIGC.hug);hb.classList.add('on');let lvl=1;hapticLevel(lvl);holdTick=setInterval(()=>{lvl=Math.min(lvl+1,8);hapticLevel(lvl)},170)}
+function endHold(){clearInterval(holdTick);hb.classList.remove('on');dev.classList.remove('squish');busy--;holding=false;
+ if(Date.now()-holdStart>=1200)send('hug');else{idle();caption('Hold a little longer','to send a hug');haptic('cancel')}}
+addEventListener('pointerdown',ev=>{if(overlayOpen())return;ringTap=false;down={x:ev.clientX,y:ev.clientY,t:Date.now()};holdT=setTimeout(()=>{if(down&&!ringTap&&!asleep)startHold()},450)});
+addEventListener('pointermove',ev=>{if(!down)return;if(Math.hypot(ev.clientX-down.x,ev.clientY-down.y)>14)clearTimeout(holdT)});
+addEventListener('pointerup',ev=>{
+ if(overlayOpen()||!down)return;clearTimeout(holdT);
+ if(ringTap){down=null;return}
+ const dx=ev.clientX-down.x,dy=ev.clientY-down.y,dt=Date.now()-down.t;down=null;
+ if(holding)return endHold();
+ if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy))return changeMood(dx<0?1:-1);
+ if(dy>90&&Math.abs(dy)>Math.abs(dx))return openSheet(true);
+ if(Math.hypot(dx,dy)>14||dt>450)return;
+ taps++;
+ if(taps===1)tapTimer=setTimeout(()=>{taps=0;send('love')},260);
+ else{clearTimeout(tapTimer);taps=0;send('miss')}
+});
+addEventListener('pointercancel',()=>{clearTimeout(holdT);if(holding)endHold();down=null});
+function changeMood(d){if(asleep)return;myMood=(myMood+d+MOODS.length)%MOODS.length;const m=MOODS[myMood];haptic('mood');tone([600+myMood*90],.04);
+ pub({type:'mood',mood:myMood,asleep});busy++;setGlow(m[1]);faceEl.innerHTML=FACE[m[2]](m[1]);setTimeout(()=>{busy--;idle()},900);
+ caption(`Your mood: ${m[0]}`,`${partnerName()}'s poki glows ${m[0].toLowerCase()} now`)}
+
+// shake + face down
+let lastShake=0;
+window.pokiShake=()=>{const n=Date.now();if(n-lastShake<1200||holding||overlayOpen())return;lastShake=n;send('nudge')};
+window.pokiFaceDown=fd=>{
+ if(fd&&!asleep){asleep=true;haptic('sleep');tone([440,330],.04);pub({type:'state',mood:myMood,asleep:true});idle();caption('Goodnight','signals will wait')}
+ else if(!fd&&asleep){asleep=false;haptic('wake');pub({type:'state',mood:myMood,asleep:false});idle();showFace('wake',MOODS[pMood][1],900);tone([523,784],.05);
+  const q=queue.splice(0);if(q.length){caption('Good morning',`${q.length} signal${q.length>1?'s':''} from ${partnerName()}`);q.forEach((t,i)=>setTimeout(()=>receive(t),1300+i*3000))}else caption('Good morning')}
+};
+if(!window.Android){
+ addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity;if(!a)return;const g=Math.hypot(a.x||0,a.y||0,a.z||0)/9.81;if(g>2.6)pokiShake();if(a.z!=null){if(a.z<-8.5)pokiFaceDown(true);else if(a.z>3&&asleep)pokiFaceDown(false)}});
+ addEventListener('keydown',e=>{if(e.key==='s')pokiShake();if(e.key==='f')pokiFaceDown(!asleep);if(e.key==='ArrowLeft')changeMood(-1);if(e.key==='ArrowRight')changeMood(1)});
+}
+setInterval(()=>{const g=faceEl&&faceEl.querySelector('.look');if(g&&!busy)g.style.transform=`translateX(${[-6,0,6,0][Math.floor(Math.random()*4)]}px)`},2600);
+
+// ---------- setup (pairing) ----------
+let typed='';
+function openSetup(step){setupEl.classList.remove('off');renderSetup(step||(me?'mode':'who'))}
+function closeSetup(){setupEl.classList.add('off')}
+function renderSetup(step){
+ const s=setupEl;
+ if(step==='who'){s.innerHTML=`<h1>Set up this poki</h1><p>Who will carry this phone? It will show the other person's character.</p>
+  <div class="who"><button data-who="riya">Riya<small>sees Kabir</small></button><button data-who="kabir">Kabir<small>sees Riya</small></button></div>`;}
+ else if(step==='mode'){s.innerHTML=`<h1>Pair with ${partnerName()}</h1><p>One poki creates a code, the other enters it. Both phones need the internet.</p>
+  <button class="big" data-act="create">Create a pair code</button><button class="ghost" data-act="enter">Enter ${partnerName()}'s code</button><button class="ghost" data-act="back">Back</button>`;}
+ else if(step==='show'){s.innerHTML=`<h1>Your pair code</h1><p>Enter this code on ${partnerName()}'s poki.</p><div class="code">${code.slice(0,3)} ${code.slice(3)}</div><div class="spin"></div><p style="text-align:center;margin:0">Waiting for ${partnerName()}…</p><button class="ghost" data-act="mode">Back</button>`;}
+ else if(step==='enter'){s.innerHTML=`<h1>Enter the code</h1><p>Shown on ${partnerName()}'s poki.</p><div class="code" id="typed">${(typed+'······').slice(0,6).replace(/(.{3})/,'$1 ')}</div>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-act="mode">‹</button><button data-k="0">0</button><button data-k="del">⌫</button></div>`;}
+ else if(step==='join'){s.innerHTML=`<h1>Connecting</h1><div class="spin"></div><p style="text-align:center">Looking for ${partnerName()}'s poki with code ${code.slice(0,3)} ${code.slice(3)}…</p><button class="ghost" data-act="enter">Change code</button>`;}
+}
+setupEl.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;haptic('tap');
+ if(b.dataset.who){me=b.dataset.who;store.set('poki-me',me);mount();renderSetup('mode');return}
+ const a=b.dataset.act,k=b.dataset.k;
+ if(a==='back'){me=null;store.set('poki-me',null);renderSetup('who')}
+ else if(a==='mode')renderSetup('mode');
+ else if(a==='create'){code=String(Math.floor(100000+Math.random()*900000));store.set('poki-code',code);startNet();renderSetup('show')}
+ else if(a==='enter'){typed='';renderSetup('enter')}
+ else if(k){if(k==='del')typed=typed.slice(0,-1);else if(typed.length<6)typed+=k;
+  document.getElementById('typed').textContent=(typed+'······').slice(0,6).replace(/(.{3})/,'$1 ');
+  if(typed.length===6){code=typed;store.set('poki-code',code);startNet();renderSetup('join')}}
+});
+
+// ---------- status sheet ----------
+function openSheet(guideOnly){
+ sheetEl.classList.remove('off');
+ sheetEl.innerHTML=`<h1>${paired?`Paired with ${partnerName()}`:'Not paired'}</h1><p>${paired?`Code ${code.slice(0,3)} ${code.slice(3)} · ${pOnline?`${partnerName()}'s poki is connected`:`${partnerName()}'s poki is not connected right now`}`:'Pair with your partner to start.'}</p>
+ <ul><li><b>Tap</b><span>love you</span></li><li><b>Double tap</b><span>miss you</span></li><li><b>Press and hold</b><span>hug</span></li><li><b>Shake</b><span>nudge</span></li><li><b>Swipe left / right</b><span>your mood</span></li><li><b>Turn face down</b><span>sleep</span></li><li><b>Tap the keyring</b><span>this screen</span></li></ul>
+ <button class="big" data-act="close">Done</button>${guideOnly?'':`<button class="ghost" data-act="unpair">Unpair this poki</button>`}`;
+}
+sheetEl.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;haptic('tap');
+ if(b.dataset.act==='close')sheetEl.classList.add('off');
+ if(b.dataset.act==='unpair'){if(mq)mq.close();mq=null;paired=false;pOnline=false;code=null;me=null;['poki-me','poki-code','poki-paired'].forEach(k=>store.set(k,null));sheetEl.classList.add('off');mount();netState();openSetup('who')}
+});
+
+// ---------- boot ----------
+mount();netState();
+if(me&&code){startNet();if(!paired)openSetup('join')}else openSetup(me?'mode':'who');
+}
+</script>
+</body>
+</html>
